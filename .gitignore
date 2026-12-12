@@ -1,0 +1,16 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+server/.env
+client/.env
+client/dist/
+coverage/
+**/coverage/
+
+# OS metadata and logs
+.DS_Store
+*.log
