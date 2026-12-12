@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { CalendarClock, Check, CircleAlert, Gift, History as HistoryIcon, LayoutDashboard, Pencil, Plus, RotateCcw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CalendarClock, Check, CircleAlert, Download, Gift, History as HistoryIcon, LayoutDashboard, Pencil, Plus, RotateCcw, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { itemsApi, statsApi } from './services/api';
 import { formatCurrency } from './utils/currency';
 import { calculateDeadlineDate, formatDate, todayString, urgency } from './utils/dates';
+import { downloadCsv, exportItemsToCsv } from './utils/exportCsv';
 
 const typeMeta = {
   trial: { label: 'Free trial', icon: CalendarClock, tone: 'violet' },
@@ -58,24 +59,74 @@ function ItemCard({ item, onHandle, onDelete }) {
   );
 }
 
+function EmptyState({ filtered, onReset, onSeed, seeding }) {
+  if (filtered) {
+    return (
+      <div className="empty-state">
+        <div className="empty-icon"><Search size={24} /></div>
+        <h2>No matching items</h2>
+        <p>Try another search or clear the current filters.</p>
+        <button className="secondary-button" onClick={onReset}>Reset filters</button>
+      </div>
+    );
+  }
+  return (
+    <div className="empty-state">
+      <div className="empty-icon"><Check size={24} /></div>
+      <h2>Nothing at risk right now</h2>
+      <p>Add a trial, return window, gift card, or warranty to get started.</p>
+      <div className="empty-actions">
+        <Link className="primary-button" to="/items/new"><Plus size={17} />Add your first item</Link>
+        <button className="secondary-button" onClick={onSeed} disabled={seeding}>{seeding ? 'Loading samples...' : 'Load sample data'}</button>
+      </div>
+    </div>
+  );
+}
+
 function Dashboard() {
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState({ moneyAtRisk: 0, moneySaved: 0, activeCount: 0, overdueCount: 0 });
   const [filter, setFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [seeding, setSeeding] = useState(false);
   const [handleItem, setHandleItem] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
 
   async function load() {
     setLoading(true); setError('');
     try {
-      const [itemsData, statsData] = await Promise.all([itemsApi.list({ status: 'active', type: filter || undefined }), statsApi()]);
+      const [itemsData, statsData] = await Promise.all([itemsApi.list({ status: 'active' }), statsApi()]);
       setItems(itemsData); setStats(statsData);
-    } catch (e) { setError(e.response?.data?.message || 'Could not load your dashboard.'); }
+      return true;
+    } catch (e) {
+      setError(e.response?.data?.message || 'Could not load your dashboard.');
+      return false;
+    }
     finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, [filter]);
+  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(''), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  async function loadSamples() {
+    setSeeding(true);
+    setError('');
+    try {
+      await itemsApi.seed();
+      if (await load()) setToast('Sample data loaded successfully.');
+    } catch (e) {
+      setError(e.response?.data?.message || 'Could not load sample data.');
+    } finally {
+      setSeeding(false);
+    }
+  }
 
   async function confirmHandle(outcome) {
     await itemsApi.handle(handleItem._id, outcome);
@@ -86,28 +137,43 @@ function Dashboard() {
     setDeleteItem(null); await load();
   }
 
+  const normalizedSearch = search.trim().toLowerCase();
+  const visibleItems = items.filter(item => {
+    const matchesType = !filter || item.type === filter;
+    const matchesSearch = !normalizedSearch
+      || item.title.toLowerCase().includes(normalizedSearch)
+      || (item.provider || '').toLowerCase().includes(normalizedSearch);
+    const matchesUrgency = !overdueOnly || urgency(item).key === 'overdue';
+    return matchesType && matchesSearch && matchesUrgency;
+  });
+  const filtersActive = Boolean(filter || overdueOnly || search.trim());
   const groups = [
-    { key: 'overdue', title: 'Overdue', items: items.filter(i => urgency(i).key === 'overdue') },
-    { key: '3', title: 'Due soon', items: items.filter(i => urgency(i).key === '3') },
-    { key: '7', title: 'Next 7 days', items: items.filter(i => urgency(i).key === '7') },
-    { key: 'later', title: 'Later', items: items.filter(i => urgency(i).key === 'later') }
+    { key: 'overdue', title: 'Overdue', items: visibleItems.filter(i => urgency(i).key === 'overdue') },
+    { key: '3', title: 'Due soon', items: visibleItems.filter(i => urgency(i).key === '3') },
+    { key: '7', title: 'Next 7 days', items: visibleItems.filter(i => urgency(i).key === '7') },
+    { key: 'later', title: 'Later', items: visibleItems.filter(i => urgency(i).key === 'later') }
   ];
 
   return (
     <>
-      <header className="page-header"><div><p className="eyebrow">Your money, protected</p><h1>Dashboard</h1></div><Link className="primary-button" to="/items/new"><Plus size={18} />Add item</Link></header>
+      <header className="page-header"><div><p className="eyebrow">Your money, protected</p><h1>Dashboard</h1></div><div className="header-actions"><button className="secondary-button export-button" onClick={() => downloadCsv(exportItemsToCsv(visibleItems))} disabled={!visibleItems.length}><Download size={16} />Export CSV</button><Link className="primary-button" to="/items/new"><Plus size={18} />Add item</Link></div></header>
       {error && <div className="error-banner">{error}<button onClick={load}>Try again</button></div>}
+      {toast && <div className="success-toast" role="status">{toast}</div>}
       <section className="stats-grid" aria-label="Financial summary">
         <article className="stat-card featured"><span>Money at risk</span><strong>{formatCurrency(stats.moneyAtRisk, 'INR')}</strong><small>{stats.activeCount} active items</small></article>
         <article className="stat-card"><span>Money saved</span><strong>{formatCurrency(stats.moneySaved, 'INR')}</strong><small>From handled items</small></article>
         <article className="stat-card"><span>Active items</span><strong>{stats.activeCount}</strong><small>Needs your attention</small></article>
         <article className="stat-card"><span>Overdue</span><strong>{stats.overdueCount}</strong><small>Past deadline</small></article>
       </section>
-      <div className="filters" aria-label="Filter by item type">
-        <button className={!filter ? 'active' : ''} onClick={() => setFilter('')}>All types</button>
-        {Object.entries(typeMeta).map(([key, meta]) => <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)}>{meta.label}</button>)}
+      <div className="filter-toolbar">
+        <label className="search-control"><Search size={17} /><span className="sr-only">Search by title or store</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search by title or store..." /></label>
+        <div className="filters" aria-label="Filter by item type">
+          <button className={!filter ? 'active' : ''} aria-pressed={!filter} onClick={() => setFilter('')}>All types</button>
+          {Object.entries(typeMeta).map(([key, meta]) => <button key={key} className={filter === key ? 'active' : ''} aria-pressed={filter === key} onClick={() => setFilter(key)}>{meta.label}</button>)}
+          <button className={`overdue-filter ${overdueOnly ? 'active' : ''}`} aria-pressed={overdueOnly} onClick={() => setOverdueOnly(value => !value)}>Overdue only</button>
+        </div>
       </div>
-      {loading ? <div className="loading">Loading your items...</div> : items.length === 0 ? <div className="empty-state"><div className="empty-icon"><Check size={24} /></div><h2>{filter ? 'No items of this type' : 'Nothing at risk right now'}</h2><p>{filter ? 'Clear the filter or add a new item.' : 'Add a trial, return window, gift card, or warranty to get started.'}</p>{!filter && <Link className="primary-button" to="/items/new"><Plus size={17} />Add your first item</Link>}</div> :
+      {loading ? <div className="loading">Loading your items...</div> : visibleItems.length === 0 ? <EmptyState filtered={filtersActive} onReset={() => { setFilter(''); setSearch(''); setOverdueOnly(false); }} onSeed={loadSamples} seeding={seeding} /> :
         <div className="urgency-list">{groups.filter(g => g.items.length).map(group => <section key={group.key} className="urgency-section"><div className="section-heading"><h2>{group.title}</h2><span>{group.items.length}</span></div>{group.items.map(item => <ItemCard key={item._id} item={item} onHandle={setHandleItem} onDelete={setDeleteItem} />)}</section>)}</div>}
       {handleItem && <HandleDialog item={handleItem} onClose={() => setHandleItem(null)} onConfirm={confirmHandle} />}
       {deleteItem && <Modal title="Delete item?" onClose={() => setDeleteItem(null)}><p className="modal-copy">This will permanently remove <b>{deleteItem.title}</b>. This action cannot be undone.</p><div className="modal-actions"><button className="secondary-button" onClick={() => setDeleteItem(null)}>Cancel</button><button className="danger-button" onClick={confirmDelete}>Delete item</button></div></Modal>}

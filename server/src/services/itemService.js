@@ -33,6 +33,22 @@ export async function createItem(input) {
   }
 }
 
+export async function seedSampleItems() {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const deadlineIn = days => new Date(today.getTime() + days * 86400000);
+  const samples = [
+    { title: 'Echo Music trial', type: 'trial', amount: 699, currency: 'INR', provider: 'Echo Music', notes: 'Cancel before the introductory offer ends.', deadline: deadlineIn(-2) },
+    { title: 'Wireless headphones', type: 'return', amount: 8499, currency: 'INR', provider: 'Sound House', notes: 'Check the fit before the return window closes.', deadline: deadlineIn(2) },
+    { title: 'Bookshop gift card', type: 'gift_card', amount: 1500, currency: 'INR', provider: 'Paper & Pine', notes: 'Use the remaining balance before expiry.', deadline: deadlineIn(3) },
+    { title: 'Laptop warranty', type: 'warranty', amount: 5999, currency: 'INR', provider: 'Northstar Electronics', notes: 'Review coverage before the warranty expires.', deadline: deadlineIn(5) },
+    { title: 'Weekend jacket', type: 'return', amount: 3299, currency: 'INR', provider: 'Threadline', notes: 'Return if the size is not right.', deadline: deadlineIn(7) },
+    { title: 'Cloud storage promotion', type: 'trial', amount: 1199, currency: 'INR', provider: 'CloudNest', notes: 'Review the plan before the promotional period ends.', deadline: deadlineIn(30) }
+  ].map(item => ({ ...item, deadlineMode: 'fixed', status: 'active' }));
+
+  return Item.insertMany(samples);
+}
+
 export async function listItems({ type, status = 'active', sort = 'deadline' }) {
   const filter = {};
   if (type) filter.type = type;

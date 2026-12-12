@@ -15,6 +15,9 @@ Survey estimates about these behaviors vary by methodology and geography. Roughl
 - Urgency-sorted active dashboard and global money totals
 - Mark-handled outcomes with server timestamps
 - Edit, delete, filter, and handled history
+- One-click sample data loading with all item types and urgency groups
+- Real-time, case-insensitive title/provider search and an Overdue-only filter
+- CSV export of visible active items as `nummus-deadlines.csv`
 - Responsive desktop and mobile interface
 
 Handled items remain stored and continue to contribute to money saved. Deleting a handled item removes it from the saved total.
@@ -79,6 +82,7 @@ The server attempts the configured `MONGODB_URI` first. If the local MongoDB ins
 
 - `GET /api/health`
 - `GET /api/items?type=trial&status=active`
+- `POST /api/items/seed`
 - `POST /api/items`
 - `GET /api/items/:id`
 - `PUT /api/items/:id`
@@ -111,6 +115,7 @@ npm run build --prefix client
 ```
 
 The Jest suite starts an isolated in-memory MongoDB server, clears collections between tests, and never connects to a developer's real database.
+The current Jest/Supertest suite has **9 passing tests**.
 
 ## AI Development Experience (CodeZero / `frigga.code0`)
 

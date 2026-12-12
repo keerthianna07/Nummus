@@ -6,6 +6,9 @@ export async function list(req, res) {
 export async function create(req, res) {
   res.status(201).json({ success: true, data: await itemService.createItem(req.body) });
 }
+export async function seed(req, res) {
+  res.status(201).json({ success: true, data: await itemService.seedSampleItems() });
+}
 export async function getOne(req, res) {
   res.json({ success: true, data: await itemService.getItem(req.params.id) });
 }

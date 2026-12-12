@@ -6,6 +6,7 @@ import { itemValidation, handleValidation, idValidation, listValidation } from '
 
 const router = Router();
 router.get('/', listValidation, validateRequest, asyncHandler(controller.list));
+router.post('/seed', asyncHandler(controller.seed));
 router.post('/', itemValidation, validateRequest, asyncHandler(controller.create));
 router.get('/:id', idValidation, validateRequest, asyncHandler(controller.getOne));
 router.put('/:id', idValidation, itemValidation, validateRequest, asyncHandler(controller.update));

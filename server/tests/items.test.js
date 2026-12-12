@@ -43,6 +43,32 @@ describe('Nummus items API', () => {
     expect(response.body.success).toBe(false);
   });
 
+  test('seeds six active items covering all types and urgency buckets', async () => {
+    const response = await request(app).post('/api/items/seed');
+    expect(response.status).toBe(201);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data).toHaveLength(6);
+    expect(response.body.data.every(item => item.status === 'active')).toBe(true);
+
+    const types = new Set(response.body.data.map(item => item.type));
+    expect(types).toEqual(new Set(['trial', 'return', 'gift_card', 'warranty']));
+
+    const now = new Date();
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const buckets = new Set(response.body.data.map(item => {
+      const daysAway = Math.round((new Date(item.deadline).getTime() - today) / 86400000);
+      if (daysAway < 0) return 'overdue';
+      if (daysAway <= 3) return 'due-soon';
+      if (daysAway <= 7) return 'due-in-7';
+      return 'later';
+    }));
+    expect(buckets).toEqual(new Set(['overdue', 'due-soon', 'due-in-7', 'later']));
+
+    const activeItems = await request(app).get('/api/items?status=active');
+    expect(activeItems.status).toBe(200);
+    expect(activeItems.body.data).toHaveLength(6);
+  });
+
   test('calculates calendar month and year deadlines and stores equivalent days', async () => {
     const monthItem = await request(app).post('/api/items').send({
       title: 'Six-month warranty', type: 'warranty', amount: 1200, currency: 'INR',
